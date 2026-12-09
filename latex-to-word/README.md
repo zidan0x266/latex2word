@@ -7,12 +7,13 @@ something the scripts haven't met, Claude adapts them and verifies the result th
 ## What you get
 - **`main.docx`**:
   - **Text:** identical to the PDF, sentence by sentence, with the journal's front matter:
-    elsarticle (affiliation letters, corresponding authors, keywords) or achemso (†/‡/¶ marks,
-    E-mail line, ACS citation style, S-numbering for an SI).
+    elsarticle (affiliation letters, corresponding authors, keywords), achemso (†/‡/¶ marks,
+    E-mail line, ACS citation style, S-numbering for an SI) or the RSC article template (footnote
+    affiliations, superscript citations, "Fig. N" captions, nomenclature lists).
   - **Equations:** editable Word equations, numbered (1), (2), … at the right margin.
   - **Figures:** vector (SVG, with PNG fallback) at their LaTeX size. Multi-panel figures with
     LaTeX-drawn panel labels are kept as typeset.
-  - **Tables (achemso):** booktabs rules, table notes, each table kept on one page.
+  - **Tables (achemso, RSC):** booktabs or `\hline` rules, table notes, each table kept on one page.
   - **Citations:** either **live EndNote citations** from a per-paper EndNote library, or static
     numbered citations linked to a reference list.
   - **Layout:** no line numbers (submission systems add their own) and page numbers.

@@ -24,7 +24,7 @@ reads the effective values:
 | natbib loaded `round` (journal `.cfg` with `super = false`, e.g. Biochemistry) | "(1)", "(2, 3)", italic numbers, before the punctuation | Same |
 | `\setkeys{acs}{super=false}` in the preamble | Still superscript, now "(1)" with italic numbers: achemso only changes brackets once natbib is loaded | Same (`citations=super-round`) |
 | `manuscript=suppinfo` | Title "Supporting Information:" on its own line; Figure/Scheme/Table **S1**; citations and labels S1, (S1); pages S-1 | Same; equations keep (1), (2), … unless `\theequation` is renewed |
-| `\renewcommand{\thesection}{S\arabic{section}}`, `\renewcommand{\theequation}{S\arabic{equation}}` (common in SI preambles) | "S1 Title", "S1.1 Title", equations (S1) | Same |
+| `\renewcommand{\thesection}{S\arabic{section}}`, `\renewcommand{\theequation}{S\arabic{equation}}` (common in SI preambles; also read at the start of the body, before the first item they number) | "S1 Title", "S1.1 Title", equations (S1) | Same |
 | `biblabel` | "(1)" (brackets, default), "1." (fullstop/period), "1" | Same label form in the reference list |
 
 The prep script prints what it found, e.g. `achemso journal=amlccd manuscript=letter

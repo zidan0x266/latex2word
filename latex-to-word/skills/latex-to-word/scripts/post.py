@@ -6,6 +6,7 @@ usage: python3 post.py IN.docx EQNUMS.json OUT.docx [--tables [--rules RULES.jso
                      tabcolsep, from prep_achemso.py; a relative path is taken next to EQNUMS.json.
                      Without it: booktabs rules, a rule under the first row only
   --page-prefix S-:  page numbers S-1, S-2, ... (achemso Supporting Information)
+  --cell-pt N:       table cell text size used for the column widths (default 10; mkref.py --cell-pt)
 """
 import json
 import os
@@ -17,6 +18,7 @@ src, eq_json, dst = sys.argv[1:4]
 flags = sys.argv[4:]
 TABLES = "--tables" in flags
 PAGE_PREFIX = flags[flags.index("--page-prefix") + 1] if "--page-prefix" in flags else ""
+CELL_PT = float(flags[flags.index("--cell-pt") + 1]) if "--cell-pt" in flags else 10.0
 RULES = None
 if "--rules" in flags:
     RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(eq_json)), flags[flags.index("--rules") + 1])))
@@ -52,7 +54,7 @@ doc = re.sub(r'<w:pStyle w:val="BodyText" /></w:pPr><m:oMathPara>',
 # lines), centred, columns sized to their content; the caption above and the threeparttable
 # notes below take the width of the table, as in the PDF.
 TEXT_TW, PAD_TW = 9360, 300     # 6.5 in; cell padding (Word's default 0.08 in a side, plus slack)
-# Times New Roman advance widths (1/1000 em) by character class; cells are 10 pt (style Compact)
+# Times New Roman advance widths (1/1000 em) by character class; cells are CELL_PT (style Compact)
 NARROW, WIDE = set(".,:;'!|ijlrtfI ()[]\u2009"), set("mwMWOQGDHNU%@\u2014\u2003")
 
 
@@ -71,7 +73,7 @@ def char_units(c, math):
 
 
 def text_tw(t, math=False):
-    return sum(char_units(c, math) for c in t) * 10 * 20 // 1000
+    return int(sum(char_units(c, math) for c in t) * CELL_PT * 20 // 1000)
 
 
 def cell_text(tc):

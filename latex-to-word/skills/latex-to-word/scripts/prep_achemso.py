@@ -5,7 +5,8 @@ Numbers for sections, floats, equations and citations are taken from the LaTeX r
 STEM.bbl) so the Word file matches the compiled PDF. Class behaviour (headings on/off and
 numbered, abstract, citation style, label and float/page prefixes) comes from a probe run of the
 manuscript's own preamble, i.e. after the class, the journal's achemso-<journal>.cfg and the
-preamble (\\setkeys{acs}{...}, \\SectionsOn, \\renewcommand\\thefigure{S...}) have all acted.
+preamble (\\setkeys{acs}{...}, \\SectionsOn, \\renewcommand\\thefigure{S...}) have all acted; such a
+\\renewcommand at the start of the body (before the first item it numbers) counts as well.
 
 usage: python3 prep_achemso.py BUILD_DIR STEM OUT.tex EQNUMS.json [CITES.json]
                                [--sections auto|on|off] [--numbered auto|on|off] [--prefix auto|S|none]
@@ -139,6 +140,19 @@ probe = dict(re.findall(r"^ACSPROBE (\w+)=(.*)$", r.stdout, re.M))
 if len(probe) < 10 or not probe.get("bibnumfmt"):
     warn("class probe failed (see %s.log): assuming achemso defaults" % probe_tex[:-4])
     probe = {}
+# \renewcommand{\thefigure}{S\arabic{figure}} etc. placed after \begin{document} (common in an SI)
+# act on the whole document when they come before the first item they number: the probe, which
+# stops at \begin{document}, does not see them
+FIRST_OF = {"section": r"\\section\s*[\[{]", "equation": r"\\begin\{(?:equation|align|gather|multline|eqnarray)\}",
+            "table": r"\\begin\{table\*?\}"}
+for m in re.finditer(r"\\renewcommand\s*\{?\\the(figure|scheme|chart|graph|table|section|equation)\}?\s*\{", body):
+    kind = m.group(1)
+    val, _ = group(body, m.end() - 1)
+    first = re.search(FIRST_OF.get(kind, r"\\begin\{%s\*?\}" % kind), body)
+    if first is None or first.start() > m.start():
+        probe["the" + kind] = val
+    else:
+        warn("\\renewcommand\\the%s after the first %s: numbering from there on not converted" % (kind, kind))
 sections_on = probe.get("sections", "on") == "on"
 numbered = probe.get("numbered", "off") == "on"
 abstract_on = probe.get("abstract", "on") == "on"

@@ -1,6 +1,6 @@
 """Build a pandoc reference.docx with manuscript styles (Times New Roman 12 pt, Elsevier-like headings).
 
-usage: python3 mkref.py default-ref.docx out-ref.docx [--achemso]
+usage: python3 mkref.py default-ref.docx out-ref.docx [--achemso] [--cell-pt N]
   --achemso: ACS front matter (affiliations and E-mail line at body size, centred) and styles for
              booktabs tables (cells, caption above, threeparttable notes below)
 """
@@ -9,6 +9,8 @@ import sys
 import zipfile
 
 src, dst = sys.argv[1], sys.argv[2]
+# --cell-pt N: table cell text size (default 10 pt; the RSC pipeline uses 9 for its wide tables)
+CELL_HALFPTS = round(2 * float(sys.argv[sys.argv.index("--cell-pt") + 1])) if "--cell-pt" in sys.argv else 20
 
 FONT = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman" />'
 BLACK = '<w:color w:val="000000" />'
@@ -84,7 +86,7 @@ if "--achemso" in sys.argv[3:] or "--article" in sys.argv[3:]:
                                  ppr='<w:spacing w:before="120" w:after="240" /><w:jc w:val="center" />'),
         # table cells (pandoc's "Compact"), table captions above the table, threeparttable notes below
         "Compact": pstyle("Compact", "Compact",
-                          ppr='<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto" />', rpr=sz(20)),
+                          ppr='<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto" />', rpr=sz(CELL_HALFPTS)),
         "TableCaption": pstyle("TableCaption", "Table Caption", based="Caption",
                                ppr='<w:keepNext /><w:keepLines /><w:spacing w:before="240" w:after="60" w:line="240" w:lineRule="auto" /><w:jc w:val="both" />'),
         "TableNote": pstyle("TableNote", "Table Note",

@@ -10,6 +10,7 @@ local div_styles = {
   tablenotes = 'Table Note',   -- achemso: threeparttable notes
   tablefoot = 'Table Footnote',  -- achemso: plain text under the tabular, full width
   tocgraphic = 'TOC Graphic',    -- achemso: the framed TOC entry, as one picture
+  tabbedlist = 'Tabbed List',    -- RSC: \makebox[w][l]{#1}#2 list items (tabbed_list.py)
 }
 
 -- achemso reference labels: ZZBIB<form><n>L<label>ZZ, form P = (label), D = label., N = label, B = [label]

@@ -47,6 +47,11 @@ Same arguments and the same idea, adapted to the ACS layout (details in `achemso
   Everything in the PDF must be in Word. Word may have a few more, where the PDF reader misses
   marks at line starts.
 
+## RSC: `scripts/compare_rsc.py` and `scripts/check_scripts_rsc.py`
+Same arguments and checks, for the two-column RSC template. The layout (column edges, body font,
+figure fonts, line numbers, page-1 footnotes) is read from the PDF by `rsc_layout.py`; details
+and the known differences are in `rsc.md`.
+
 ## `scripts/check_equations.py main.tex main.docx`
 For each `\begin{equation}`: letters, digits and symbols of the LaTeX (Greek commands mapped to
 their glyphs, argument-free user macros expanded) against the Word equation, including the
