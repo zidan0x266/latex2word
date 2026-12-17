@@ -101,6 +101,14 @@ for m in re.finditer(r"\\bibcite\{([^}]+)\}\{", aux):
 
 pre, rest = src.split("\\begin{document}", 1)
 body = rest.split("\\end{document}", 1)[0]
+# cross-document references (xr): \externaldocument[prefix]{file} reads file.aux
+for m in re.finditer(r"\\(?:\w*)externaldocument\s*(?:\[([^\]#]*)\])?\s*\{([^}#]+)\}", pre):
+    ext = os.path.join(build, m.group(2) + ".aux")
+    if not os.path.exists(ext):
+        warn(f"xr: {m.group(2)}.aux not found: compile {m.group(2)}.tex first")
+        continue
+    for k, v in re.findall(r"\\newlabel\{([^}]+)\}\{\{([^}]*)\}", open(ext, encoding="utf8", errors="replace").read()):
+        labels.setdefault((m.group(1) or "") + k, v)
 
 # ---------------------------------------------------------------- class settings, as achemso applies them
 # A probe run of the manuscript's own preamble prints the effective settings after the class, the

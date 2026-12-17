@@ -46,8 +46,11 @@ Advice for the author:
 If a figure is re-exported, the *same figure in a different rendering*, give every Word file the
 same new image. Otherwise Word Compare shows it as a changed figure.
 
-## achemso: one picture per float, as typeset
-`render_figs_achemso.py` renders every `figure`, `scheme`, `chart` and `graph`. Multi-panel or
+## One picture per float, as typeset (all classes)
+`render_figs_achemso.py` renders every `figure`, `scheme`, `chart` and `graph`, for elsarticle,
+achemso and the standard classes alike (an elsarticle graphical abstract becomes `STEM_ga`). The
+text width comes from the log, or from a short TeX run with the manuscript's preamble when the
+log does not report it (elsarticle preprint: 390 pt). Multi-panel or
 TikZ floats (panel labels drawn with `\node[overlay]`) are typeset alone at the text width with
 the manuscript preamble, cropped to the ink and used as a single picture. The labels then survive,
 which they wouldn't if the panel files were placed side by side. It also writes `STEM_figN.pdf`

@@ -216,6 +216,23 @@ if 'xmlns:r="' not in doc[:2000]:
     sys.exit("document.xml lacks the r: namespace")
 parts["word/document.xml"] = doc.encode("utf8")
 
+# --- bullet lists: pandoc's bullets are private-use Symbol-font characters, which Times New Roman lacks
+# (Word then falls back to Symbol and Arial): use real bullet characters in Times New Roman
+if "word/numbering.xml" in parts:
+    num = parts["word/numbering.xml"].decode("utf8")
+    BULLETS = ["\u2022", "\u25e6", "\u25aa"]
+
+    def fix_lvl(m):
+        lvl = m.group(0)
+        if '<w:numFmt w:val="bullet" />' not in lvl:
+            return lvl
+        k = int(re.search(r'w:ilvl="(\d+)"', lvl).group(1))
+        lvl = re.sub(r'<w:lvlText w:val="[^"]*" />', '<w:lvlText w:val="%s" />' % BULLETS[k % 3], lvl)
+        lvl = re.sub(r"<w:rPr>.*?</w:rPr>", "", lvl, flags=re.S)
+        return lvl.replace("</w:lvl>", '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" '
+                                       'w:cs="Times New Roman" w:hint="default" /></w:rPr></w:lvl>')
+    parts["word/numbering.xml"] = re.sub(r"<w:lvl w:ilvl=.*?</w:lvl>", fix_lvl, num, flags=re.S).encode("utf8")
+
 # --- open in Word's current mode rather than Compatibility Mode
 settings = parts["word/settings.xml"].decode("utf8")
 if "<w:compat>" not in settings and "<w:compat " not in settings:

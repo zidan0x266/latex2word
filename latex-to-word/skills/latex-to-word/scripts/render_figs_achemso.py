@@ -27,7 +27,7 @@ DPI, MAXPX = 300, 2400
 FLOATS = r"\\begin\{(figure|scheme|chart|graph)\*?\}(?:\[[^\]]*\])?(.*?)\\end\{\1\*?\}"
 # achemso-only preamble commands: undefined in the standalone article class
 ACS_ONLY = ("author", "affiliation", "alsoaffiliation", "altaffiliation", "email", "phone", "fax", "title",
-            "keywords", "abbreviations", "date")
+            "keywords", "abbreviations", "date", "journal")   # \journal: elsarticle
 
 
 def strip_comments(src):
@@ -79,6 +79,14 @@ gp = re.search(r"\\graphicspath\{\{([^}]*)\}", pre)
 gdir = gp.group(1) if gp else ""
 log = open(os.path.join(build, "pdflatex_figs.log"), "a")
 tw = re.search(r"\\textwidth=([\d.]+)pt", open(os.path.join(build, stem + ".log"), errors="replace").read())
+if tw is None:   # not in the log (no geometry report): ask TeX, with the manuscript's own preamble
+    probe = os.path.join(build, stem + "_twprobe.tex")
+    open(probe, "w", encoding="utf8").write(open(os.path.join(build, stem + ".tex"), encoding="utf8").read()
+                                            .split("\\begin{document}", 1)[0]
+                                            + "\\begin{document}\\typeout{ZZTW=\\the\\textwidth}\\end{document}\n")
+    r = subprocess.run(["pdflatex", "-draftmode", "-interaction=nonstopmode", os.path.basename(probe)],
+                       cwd=build, capture_output=True, text=True, errors="replace")
+    tw = re.search(r"ZZTW=([\d.]+)pt", r.stdout)
 TEXTWIDTH_PT = float(tw.group(1)) if tw else 469.75539
 TEXTWIDTH_IN = TEXTWIDTH_PT / 72.27
 # the manuscript's font size for the standalone pages (achemso: 12pt; article: its own option)
@@ -184,17 +192,10 @@ def downsample(png, kind):
     return kind
 
 
-figs = []
-for n, m in enumerate(re.finditer(FLOATS, src, re.S), 1):
-    env = m.group(2)
-    c = re.search(r"\\caption(?![A-Za-z])\s*(\[[^\]]*\])?\s*", env)
-    body = env
-    if c:
-        _, cend = group(env, c.end())
-        body = env[:c.start()] + env[cend:]
-    body = re.sub(r"\\label\{[^}]+\}", "", body)
+def render_picture(name, body):
+    """one picture for a float's content: the file itself for a single \\includegraphics, otherwise the
+    content typeset as in the manuscript; returns (width in inches, description)"""
     incs = re.findall(r"\\includegraphics\s*(?:\[([^\]]*)\])?\{([^}]+)\}", body)
-    name = f"{stem}_fig{n}"
     png, svg = os.path.join(build, "png", name + ".png"), os.path.join(build, "svg", name + ".svg")
     if len(incs) == 1 and not re.search(r"tikzpicture|subfigure|subfloat|minipage", body):
         opts, f = incs[0]
@@ -221,10 +222,33 @@ for n, m in enumerate(re.finditer(FLOATS, src, re.S), 1):
         wide = gs_png(crop, png)
         w = min(wide, TEXTWIDTH_IN)
         kind = f"composite ({len(incs)} files, {wide:.2f} in wide as typeset), " + svg_from(crop, svg)
-    kind = downsample(png, kind)
+    return w, downsample(png, kind)
+
+
+figs = []
+for n, m in enumerate(re.finditer(FLOATS, src, re.S), 1):
+    env = m.group(2)
+    c = re.search(r"\\caption(?![A-Za-z])\s*(\[[^\]]*\])?\s*", env)
+    body = env
+    if c:
+        _, cend = group(env, c.end())
+        body = env[:c.start()] + env[cend:]
+    body = re.sub(r"\\label\{[^}]+\}", "", body)
+    name = f"{stem}_fig{n}"
+    w, kind = render_picture(name, body)
     figs.append({"name": name, "width_in": round(w, 4), "kind": kind})
     print(f"{name:12s} {m.group(1):7s} {w:5.2f} in  {kind}")
 json.dump(figs, open(os.path.join(build, "png", stem + "_figs.json"), "w"), indent=1)
+
+# ---------------------------------------------------------------- elsarticle graphical abstract (its own page)
+ga = re.search(r"\\begin\{graphicalabstract\}(.*?)\\end\{graphicalabstract\}", src, re.S)
+ga_json = os.path.join(build, "png", stem + "_ga.json")
+if os.path.exists(ga_json):
+    os.remove(ga_json)
+if ga:
+    w, kind = render_picture(f"{stem}_ga", ga.group(1))
+    json.dump({"name": f"{stem}_ga", "width_in": round(w, 4), "kind": kind}, open(ga_json, "w"), indent=1)
+    print(f"{stem}_ga graphical abstract {w:5.2f} in  {kind}")
 
 # ---------------------------------------------------------------- TOC entry, framed as achemso prints it
 toc = re.search(r"\\begin\{tocentry\}(.*?)\\end\{tocentry\}", src, re.S)

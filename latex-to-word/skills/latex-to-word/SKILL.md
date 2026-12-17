@@ -67,6 +67,9 @@ rsync -a --exclude .DS_Store "<paper folder>/" "$B/"
   `pdflatex` (and `bibtex`) by hand until the references settle.
 - Compile every document that is to be converted (e.g. `main.tex` and `SI.tex`). An SI kept in a
   subfolder (`esi/esi.tex`) is compiled and built in that subfolder, as Overleaf compiles it.
+- Documents that reference each other with `xr` (`\externaldocument{SI}`) each need the other's
+  `.aux`: compile both, then both again. A nomenclature (`nomencl`) needs
+  `makeindex STEM.nlo -s nomencl.ist -o STEM.nls` before the last runs.
 
 ### 2. Build the Word file
 ```zsh
@@ -91,9 +94,11 @@ PYMUPDF_PYTHON=<venv>/bin/python scripts/build.sh "$B" main "$B/main.docx" [cite
     note lines as typed in `\author`, abstract. RSC: title, authors, the `\footnotetext`
     affiliations (a, b, ∗ marks) as lines under the authors, abstract.
   - **Headings and equations:** section numbers typed into Word's built-in Heading styles;
-    equations numbered with Word's native `#(n)` form.
-  - **Figures:** a 300 dpi PNG with an SVG for vector figures, captioned "Figure N:". achemso
-    multi-panel or TikZ figures are typeset as in the manuscript and rendered as one picture, so
+    equations numbered with Word's native `#(n)` form. elsarticle: `\paragraph` as an italic
+    run-in heading with a full stop, sections after `\appendix` as "Appendix A.", "A.1.".
+  - **Figures:** a 300 dpi PNG with an SVG for vector figures, captioned "Figure N:"; PNG and
+    JPEG files are used as they are. Multi-panel or TikZ figures are typeset as in the manuscript,
+    at its text width, and rendered as one picture, so panels wrap into rows as in the PDF and
     LaTeX-drawn panel labels are kept; schemes and charts are captioned "Scheme N:", "Chart N:".
     RSC: captioned "Fig. N" / "Table N" with a bold label, as printed; multi-panel figures as for
     achemso.
@@ -104,7 +109,11 @@ PYMUPDF_PYTHON=<venv>/bin/python scripts/build.sh "$B" main "$B/main.docx" [cite
     sub/superscripts; cross-references and `\citeauthor` names resolved from the `.aux`.
   - **TOC entry (achemso):** where the PDF prints it (usually a page of its own at the end), under
     its heading (`\tocentryname`) and framed at the journal's size, as one picture.
-- Not included: elsarticle's Graphical Abstract and Highlights. They are separate upload items.
+  - **Graphical abstract and highlights (elsarticle):** each on a page of its own before the title
+    page, under its heading with the title and author names, as elsarticle prints them.
+  - **Nomenclature (`nomencl`):** the sorted list from `STEM.nls`, one tabbed paragraph per
+    symbol, under `\nomname`.
+  - **Cross-document references (`xr`):** resolved from the other document's `.aux`.
 
 ### 3. EndNote citations (when the user wants live citations), see `reference/endnote.md`
 1. The user creates an **empty library** in EndNote (File › New) in the paper folder.
@@ -125,8 +134,8 @@ PYMUPDF_PYTHON=<venv>/bin/python scripts/build.sh "$B" main "$B/main.docx" [cite
 `scripts/make_submission_figs.py <pandoc.tex> <figure dir> submission_figures/ [graphical_abstract.pdf]`
 writes one vector PDF per figure, laid out as in the manuscript. It converts Type 3 fonts to
 outlines, flattens transparent bitmaps losslessly, and stays under Elsevier's ~7 MB per figure.
-Use PDF, not EPS: most matplotlib figures use transparency, which EPS can't store. For achemso,
-the figure dir is the build folder (`$B`), which holds one PDF per float.
+Use PDF, not EPS: most matplotlib figures use transparency, which EPS can't store. The figure
+dir is the build folder (`$B`), which holds one PDF per float (`STEM_figN.pdf`).
 
 ### 5. Verify (always, before calling the work done), see `reference/verification.md`
 - elsarticle: `scripts/compare_docx_pdf.py main.docx main.pdf` and

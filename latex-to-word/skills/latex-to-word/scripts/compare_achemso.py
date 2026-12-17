@@ -23,6 +23,19 @@ M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 w = lambda t: f"{{{W}}}{t}"
 FIG_FONTS = ("ArialMT", "DejaVuSans", "HelveticaNeue", "Arial", "Helvetica")
 MATH_FONTS = ("CM", "MSBM", "rsfs", "MSAM")
+# A document without T1 fonts sets its text in Computer Modern too (CMR12, CMBX12, CMTI12): then only the
+# math fonts proper count as math, plus Roman spans that hold nothing but digits and operators.
+MATH_STRICT = ("CMMI", "CMSY", "CMEX", "CMBSY", "MSBM", "rsfs", "MSAM")
+_fonts = collections.Counter(s["font"] for _pg in pymupdf.open(pdf_path) for _b in _pg.get_text("dict")["blocks"]
+                             for _l in _b.get("lines", []) for s in _l["spans"] for _ in s["text"])
+OT1_TEXT = bool(_fonts) and _fonts.most_common(1)[0][0].startswith("CMR")
+
+
+def is_math(s):
+    if not OT1_TEXT:
+        return s["font"].startswith(MATH_FONTS)
+    return s["font"].startswith(MATH_STRICT) or (
+        s["font"].startswith("CMR") and re.fullmatch(r"[\s\d=+\-\u2212()\[\]/.,:;\u00b7\u00d7|]*", s["text"]) is not None)
 CAPTION = re.compile(r"\s*(Figure|Scheme|Chart|Graph|Table) S?\d+:")
 CITE_GROUP = re.compile(r"^\(?S?\d+(?:[,–-]S?\d+)*\)?$")
 
@@ -81,14 +94,16 @@ def in_region(bbox, regions):
 
 def raised_groups(spans):
     """superscript citation groups in one PDF line: consecutive small, raised text-font spans"""
-    text_spans = [s for s in spans if s["text"].strip() and not s["font"].startswith(MATH_FONTS)]
+    text_spans = [s for s in spans if s["text"].strip() and not is_math(s)]
     if not text_spans:
         return []
     main = max(text_spans, key=lambda s: len(s["text"].strip()))
     groups, cur = [], ""
     for s in spans:
         small = s["size"] < main["size"] * 0.9 and s["origin"][1] < main["origin"][1] - 0.5
-        if small and not s["font"].startswith(MATH_FONTS):
+        # citation numbers are text-font digits; in a Computer Modern text document they share CMR with
+        # math digits, so only the math fonts proper are left out here
+        if small and not (s["font"].startswith(MATH_STRICT) if OT1_TEXT else is_math(s)):
             cur += s["text"]
         elif cur and not s["text"].strip() and small:
             continue
@@ -123,7 +138,7 @@ for page in pdf:
             if re.fullmatch(pno_re, "".join(s["text"] for s in spans)) and line["bbox"][1] > H * 0.85:
                 continue                                       # page number
             if not in_refs:
-                prose = [s for s in spans if not s["font"].startswith(MATH_FONTS) and s["text"].strip()]
+                prose = [s for s in spans if not is_math(s) and s["text"].strip()]
                 keep = []
                 for s in spans:
                     m = re.fullmatch(r"\s*\(([A-Z]?\d+)\)\s*", s["text"])   # (1), or (S1) in an SI
@@ -134,14 +149,14 @@ for page in pdf:
                         keep.append(s)
                 spans = keep
             block_lines.append((line["bbox"], spans))
-        if has_eqnum or not any(not s["font"].startswith(MATH_FONTS) for _, sp in block_lines for s in sp):
+        if has_eqnum or not any(not is_math(s) for _, sp in block_lines for s in sp):
             continue                                           # display equation
         first = next(("".join(s["text"] for s in sp) for _, sp in block_lines if sp), "")
         caption_block = CAPTION.match(first) is not None
         for bbox, spans in block_lines:
             if not spans:
                 continue
-            text_spans = [s for s in spans if not s["font"].startswith(MATH_FONTS)] or spans
+            text_spans = [s for s in spans if not is_math(s)] or spans
             txt = "".join(s["text"] for s in spans)            # inline math kept, in reading order
             size = max(text_spans, key=lambda s: len(s["text"].strip()))["size"]
             if txt.strip() in TOC_NAMES:                       # achemso TOC entry: one picture in Word

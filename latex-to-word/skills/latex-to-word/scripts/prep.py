@@ -4,19 +4,19 @@ Numbers for sections, figures, equations and citations are taken from the LaTeX 
 (main.aux / main.bbl) so the Word file matches the compiled PDF.
 
 usage: python3 prep.py BUILD_DIR STEM OUT.tex EQNUMS.json
-  BUILD_DIR must contain STEM.tex, STEM.aux, STEM.bbl and png/<figure>.png (300 dpi renders)
+  BUILD_DIR must contain STEM.tex, STEM.aux, STEM.bbl and png/STEM_figs.json (render_figs_achemso.py:
+  one picture per figure float); with \\printnomenclature also STEM.nls (makeindex). Writes
+  STEM_finish.opts (tabbed_list.py) when there is a nomenclature.
 """
 import json
 import os
 import re
-import struct
 import sys
 
 build, stem, out_tex, out_eq = sys.argv[1:5]
 # optional: JSON {bibkey: {"author", "year", "rec"}} -> EndNote temporary citations instead of numbers
 endnote = json.load(open(sys.argv[5], encoding="utf8")) if len(sys.argv) > 5 else None
 DPI = 300
-TEXTWIDTH_IN = 6.5
 warnings = []
 
 
@@ -75,6 +75,14 @@ bbl = read(stem + ".bbl")
 
 labels = dict(re.findall(r"\\newlabel\{([^}]+)\}\{\{([^}]*)\}", aux))
 bibnum = {k: int(v) for k, v in re.findall(r"\\bibcite\{([^}]+)\}\{\{(\d+)\}", aux)}
+# cross-document references (xr): \externaldocument[prefix]{file} reads file.aux
+for m in re.finditer(r"\\externaldocument\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}", src.split("\\begin{document}")[0]):
+    ext = os.path.join(build, m.group(2) + ".aux")
+    if not os.path.exists(ext):
+        warn(f"xr: {m.group(2)}.aux not found: compile {m.group(2)}.tex first")
+        continue
+    for k, v in re.findall(r"\\newlabel\{([^}]+)\}\{\{([^}]*)\}", open(ext, encoding="utf8", errors="replace").read()):
+        labels.setdefault((m.group(1) or "") + k, v)
 
 pre, rest = src.split("\\begin{document}", 1)
 body_all = rest.split("\\end{document}", 1)[0]
@@ -166,6 +174,31 @@ if keywords:
 if "\\linenumbers" not in body:
     front.append("ZZSECTIONBREAK")
 
+# graphical abstract and highlights: elsarticle prints each on a page of its own, before the title page,
+# under its heading with the title (bold) and the author names; then the title page follows
+lead = []
+names_line = ", ".join(a["name"] for a in authors)
+
+
+def lead_page(heading):
+    return "\\section*{%s}\n\n\\textbf{%s}\n\n%s" % (heading, title.strip(), names_line)
+
+
+ga_json = os.path.join(build, "png", stem + "_ga.json")
+if "\\begin{graphicalabstract}" in fm:
+    if os.path.exists(ga_json):
+        ga = json.load(open(ga_json))
+        lead.append(lead_page("Graphical Abstract") + "\n\n\\begin{gagraphic}\n\\includegraphics[width=%.3fin]{png/%s.png}"
+                    "\n\\end{gagraphic}" % (ga["width_in"], ga["name"]))
+    else:
+        warn("graphical abstract present but not rendered (png/%s_ga.json missing): run render_figs_achemso.py" % stem)
+hl = re.search(r"\\begin\{highlights\}(.*?)\\end\{highlights\}", fm, re.S)
+if hl:
+    items = [re.sub(r"\s+", " ", x).strip() for x in re.split(r"\\item(?![A-Za-z])", hl.group(1))[1:]]
+    lead.append(lead_page("Highlights") + "\n\n\\begin{itemize}\n" + "\n".join("\\item " + x for x in items) + "\n\\end{itemize}")
+if lead:   # the title then becomes a paragraph after these pages (pandoc puts its own title first)
+    front = ["\n\nZZPAGEBREAK\n\n".join(lead), "ZZPAGEBREAK", "\\begin{fmtitle}\n" + title.strip() + "\n\\end{fmtitle}"] + front
+
 doc = "\n\n".join(front) + "\n\n" + body
 doc = expand_macros(doc)
 title = expand_macros(title)
@@ -174,58 +207,100 @@ title = expand_macros(title)
 fig_no = 0
 
 
-with open(os.path.join(build, "png", "natural_widths.json")) as f:
-    natural_widths = json.load(f)  # written by render_figs.py
-
-
-def png_width_in(name):
-    return natural_widths[name]
+with open(os.path.join(build, "png", stem + "_figs.json")) as f:
+    figs = json.load(f)   # render_figs_achemso.py: one picture per float, typeset as in the manuscript
 
 
 def convert_figure(m):
     global fig_no
     fig_no += 1
     env = m.group(1)
+    fig = figs[fig_no - 1] if fig_no <= len(figs) else None
+    if fig is None:
+        warn(f"figure {fig_no} has no rendered picture")
+        return m.group(0)
     ci = env.index("\\caption")
     cap, cend = group(env, skip_ws(env, ci + len("\\caption")))
-    imgs_part = env[:ci] + env[cend:]
-    lab = re.findall(r"\\label\{([^}]+)\}", cap + imgs_part)
-    for l in lab:
+    for l in re.findall(r"\\label\{([^}]+)\}", env):
         if labels.get(l) != str(fig_no):
             warn(f"figure label {l}: aux says {labels.get(l)}, sequential count {fig_no}")
-    rows = []
-    for chunk in re.split(r"\\\\", imgs_part):
-        row = []
-        for g in re.finditer(r"\\includegraphics\s*(?:\[([^\]]*)\])?\{([^}]+)\}", chunk):
-            opts, name = g.group(1) or "", os.path.splitext(os.path.basename(g.group(2)))[0]
-            nat = png_width_in(name)
-            sc = re.search(r"scale\s*=\s*([\d.]+)", opts)
-            wd = re.search(r"width\s*=\s*([\d.]*)\\(textwidth|linewidth)", opts)
-            wabs = re.search(r"width\s*=\s*([\d.]+)\s*(cm|mm|in|pt)", opts)
-            if sc:
-                w = nat * float(sc.group(1))
-            elif wd:
-                w = TEXTWIDTH_IN * float(wd.group(1) or 1)
-            elif wabs:
-                w = float(wabs.group(1)) / {"cm": 2.54, "mm": 25.4, "in": 1, "pt": 72.27}[wabs.group(2)]
-            else:
-                w = min(nat, TEXTWIDTH_IN)
-            row.append([name, w])
-        if row:
-            tot = sum(w for _, w in row)
-            if tot > TEXTWIDTH_IN:
-                for r in row:
-                    r[1] *= TEXTWIDTH_IN / tot
-            rows.append(row)
     cap = re.sub(r"\\label\{[^}]+\}", "", cap).strip()
-    lines = ["".join("\\includegraphics[width=%.3fin]{png/%s.png}" % (w, n) for n, w in row) for row in rows]
-    return ("\\begin{figure}\n\\centering\n" + "\\\\\n".join(lines) +
-            "\n\\caption{Figure %d: %s}\n\\end{figure}" % (fig_no, cap))
+    return ("\\begin{figure}\n\\centering\n\\includegraphics[width=%.3fin]{png/%s.png}"
+            "\n\\caption{Figure %d: %s}\n\\end{figure}" % (fig["width_in"], fig["name"], fig_no, cap))
 
 
 doc = re.sub(r"\\begin\{figure\*?\}(?:\[[^\]]*\])?(.*?)\\end\{figure\*?\}", convert_figure, doc, flags=re.S)
+if fig_no != len(figs):
+    warn(f"{fig_no} figure floats but {len(figs)} rendered pictures")
 if re.search(r"\\begin\{table", doc):
     warn("tables present; they are passed to pandoc unchanged")
+
+# ---------------------------------------------------------------- nomenclature (nomencl)
+def drop_cmd(t, name, nargs):
+    """remove \\name[opt]{..}...{..} (nargs groups) everywhere"""
+    out, pos = [], 0
+    for m in re.finditer(r"\\%s(?![A-Za-z])\s*(\[[^\]]*\])?\s*" % name, t):
+        if m.start() < pos:
+            continue
+        i = m.end()
+        for _ in range(nargs):
+            i = skip_ws(t, i)
+            if i >= len(t) or t[i] != "{":
+                break
+            _, i = group(t, i)
+        out.append(t[pos:m.start()])
+        pos = i
+    out.append(t[pos:])
+    return "".join(out)
+
+
+doc = drop_cmd(doc, "nomenclature", 2)          # each entry prints only in the list
+n_nomen = 0
+pm = re.search(r"\\printnomenclature(?![A-Za-z])\s*(?:\[([^\]]*)\])?", doc)
+if pm:
+    nls = os.path.join(build, stem + ".nls")
+    if not os.path.exists(nls):
+        warn("\\printnomenclature but no %s.nls: run makeindex %s.nlo -s nomencl.ist -o %s.nls" % (stem, stem, stem))
+        block = ""
+    else:
+        # \item [{symbol}]\begingroup meaning\nomeqref{..}\nompageref{..}, sorted by makeindex
+        nl = open(nls, encoding="utf8").read()
+        nl = nl.split("\\begin{thenomenclature}", 1)[-1].split("\\end{thenomenclature}")[0]
+        nl = re.sub(r"\\nomgroup\{[^}]*\}|\\nomeqref\s*\{[^}]*\}|\\nompageref\s*\{[^}]*\}|\\begingroup", "", nl)
+        items = []
+        for chunk in re.split(r"\\item\s*", nl)[1:]:
+            chunk = chunk.strip()
+            lab, rest = "", chunk
+            if chunk.startswith("[{"):                 # [{symbol}]: braces protect a ] in the symbol
+                lab, i = group(chunk, 1)
+                rest = chunk[chunk.index("]", i) + 1:]
+            elif chunk.startswith("["):
+                j = chunk.index("]")
+                lab, rest = chunk[1:j], chunk[j + 1:]
+            items.append("\\begin{tabbedlist}\n%s ZZTAB %s\n\\end{tabbedlist}" % (lab.strip(), re.sub(r"\s+", " ", rest).strip()))
+        n_nomen = len(items)
+        nomname = "Nomenclature"
+        for m in re.finditer(r"\\renewcommand\*?\s*\{?\\nomname\}?\s*\{", src):
+            nomname, _ = group(src, m.end() - 1)
+        block = "\\section*{%s}\n\n" % nomname + "\n\n".join(items)
+        # tab and hanging indent: \nomlabelwidth (1 cm unless set, or the optional argument) plus \labelsep (0.5 em)
+        UNITS_TW = {"cm": 567, "mm": 56.7, "in": 1440, "pt": 20, "em": 240}
+        wm = re.search(r"([\d.]+)\s*(cm|mm|in|pt|em)", pm.group(1) or "") or \
+            re.search(r"\\setlength\s*\{?\\nomlabelwidth\}?\s*\{\s*([\d.]+)\s*(cm|mm|in|pt|em)", pre)
+        hang = round(float(wm.group(1)) * UNITS_TW[wm.group(2)]) if wm else 567
+        with open(os.path.join(build, stem + "_finish.opts"), "w") as f:
+            f.write("--hang-tw %d\n" % (hang + 120))
+    doc = doc[:pm.start()] + "\n\n" + block + "\n\n" + doc[pm.end():]
+doc = re.sub(r"\\makenomenclature(?![A-Za-z])", "", doc)
+
+# \paragraph{Title}: elsarticle's run-in heading, italic, with a full stop
+doc = re.sub(r"\\paragraph\*?\s*\{([^{}]*)\}\s*",
+             lambda m: "\\textit{%s%s} " % (m.group(1).strip(), "" if m.group(1).strip()[-1:] in ".?!:" else "."), doc)
+# \appendix: sections from here on are "Appendix A.", "A.1." (see the headings below)
+doc = re.sub(r"\\appendix(?![A-Za-z])", "\n\nZZAPPENDIX\n\n", doc)
+# gensymb \degree
+doc = re.sub(r"\$\s*\\degree\s*\$", "\u00b0", doc)
+doc = re.sub(r"\\degree(?![A-Za-z])(\{\})?", "\u00b0", doc)
 
 # ---------------------------------------------------------------- equations
 eqnums = []
@@ -257,17 +332,26 @@ def convert_heading(m):
     text = re.sub(r"\\label\{[^}]+\}", "", text).strip()
     if m.group(2):  # starred
         return "\\%s*{%s}" % (m.group(1), text), end
+    if not appendix[0] and "ZZAPPENDIX" in doc_ref[0][:m.start()]:
+        appendix[0] = True
+        counters[:] = [0, 0, 0]
     counters[level] += 1
     for k in range(level + 1, 3):
         counters[k] = 0
-    num = ".".join(str(c) for c in counters[:level + 1])
+    parts = [str(c) for c in counters[:level + 1]]
+    if appendix[0]:
+        parts[0] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[counters[0] - 1]
+    num = ".".join(parts)
     for l in text_labels:
         if labels.get(l) != num:
             warn(f"section label {l}: aux says {labels.get(l)}, computed {num}")
+    if appendix[0] and level == 0:
+        return "\\%s*{Appendix %s. %s}" % (m.group(1), num, text), end   # elsarticle: "Appendix A. Title"
     return "\\%s*{%s. %s}" % (m.group(1), num, text), end
 
 
 doc_ref = [doc]
+appendix = [False]
 out, pos = [], 0
 for m in re.finditer(r"\\(section|subsection|subsubsection)(\*?)\{", doc):
     if m.start() < pos:
@@ -277,6 +361,7 @@ for m in re.finditer(r"\\(section|subsection|subsubsection)(\*?)\{", doc):
     pos = end
 out.append(doc[pos:])
 doc = "".join(out)
+doc = doc.replace("ZZAPPENDIX", "")
 
 # ---------------------------------------------------------------- citations / references
 
@@ -398,9 +483,12 @@ if nsub != 1:
     warn("\\bibliography command not found; references appended at end")
     doc += "\n\n" + bib_block
 
-final = "\\title{%s}\n\\begin{document}\n\\maketitle\n\n%s\n\\end{document}\n" % (title.strip(), doc)
+final = ("\\begin{document}\n%s\n\\end{document}\n" % doc if lead else
+         "\\title{%s}\n\\begin{document}\n\\maketitle\n\n%s\n\\end{document}\n" % (title.strip(), doc))
 with open(out_tex, "w", encoding="utf8") as f:
     f.write(final)
 with open(out_eq, "w") as f:
     json.dump(eqnums, f)
-print(f"figures={fig_no} equations={len(eqnums)} refs={len(refs)} authors={len(authors)} warnings={len(warnings)}")
+print(f"figures={fig_no} equations={len(eqnums)} refs={len(refs)} authors={len(authors)} nomenclature={n_nomen} "
+      f"lead-pages={len(lead)} "
+      f"warnings={len(warnings)}")

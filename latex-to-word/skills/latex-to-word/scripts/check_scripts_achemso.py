@@ -16,6 +16,19 @@ w = lambda t: f"{{{W}}}{t}"
 m = lambda t: f"{{{M}}}{t}"
 FIG_FONTS = ("ArialMT", "DejaVuSans", "HelveticaNeue", "Arial", "Helvetica")
 MATH_FONTS = ("CM", "MSBM", "rsfs", "MSAM")
+# A document without T1 fonts sets its text in Computer Modern too (CMR12, CMBX12, CMTI12): then only the
+# math fonts proper count as math, plus Roman spans that hold nothing but digits and operators.
+MATH_STRICT = ("CMMI", "CMSY", "CMEX", "CMBSY", "MSBM", "rsfs", "MSAM")
+_fonts = collections.Counter(s["font"] for _pg in pymupdf.open(pdf_path) for _b in _pg.get_text("dict")["blocks"]
+                             for _l in _b.get("lines", []) for s in _l["spans"] for _ in s["text"])
+OT1_TEXT = bool(_fonts) and _fonts.most_common(1)[0][0].startswith("CMR")
+
+
+def is_math(s):
+    if not OT1_TEXT:
+        return s["font"].startswith(MATH_FONTS)
+    return s["font"].startswith(MATH_STRICT) or (
+        s["font"].startswith("CMR") and re.fullmatch(r"[\s\d=+\-\u2212()\[\]/.,:;\u00b7\u00d7|]*", s["text"]) is not None)
 SAME = {"·": "⋅", "−": "-", "–": "-", "φ": "ϕ"}  # same glyph, different code point
 
 
@@ -52,7 +65,7 @@ for page in pdf:
             spans = [s for s in spans if not re.fullmatch(r"\s*\(\d+\)\s*", s["text"])]   # equation numbers
             if spans:
                 lines.append(spans)
-        if not lines or all(s["font"].startswith(MATH_FONTS) for sp in lines for s in sp):
+        if not lines or all(is_math(s) for sp in lines for s in sp):
             continue                                   # empty or display-equation block
         for spans in lines:
             txt = "".join(s["text"] for s in spans)

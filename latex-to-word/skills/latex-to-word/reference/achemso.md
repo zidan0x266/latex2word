@@ -48,6 +48,10 @@ Recompile. The probe then picks the changes up, and the PDF used for verificatio
 `\SectionsOn` works even after the `.cfg`'s `\SectionsOff`; `manuscript=suppinfo` would not
 bring the headings back for a Letters journal.
 
+## Cross-document references (xr)
+`\externaldocument[prefix]{file}` (main text and SI referencing each other) reads `file.aux` from
+the build folder; the document's own labels win, as in LaTeX. Compile both documents first.
+
 ## Files the source pulls in
 `\input{f}` and `\include{f}` are inlined (comments stripped), also when a macro expands to them.
 `\IfFileExists{f}{yes}{no}` is decided as LaTeX decides it in the build folder. An SI in a

@@ -56,17 +56,18 @@ if grep -Eq '^[^%]*\\documentclass[^{]*\{(article|report)\}' $B/$STEM.tex; then
   fi
   exit 0
 fi
-python3 $T/render_figs.py $B $STEM > /dev/null
+# elsarticle: one picture per float, typeset as in the manuscript (raster or PDF figures)
+$PY $T/render_figs_achemso.py $B $STEM > /dev/null
 # intermediate style files go in the build folder, not next to the scripts
 python3 $T/mkref.py $B/default-ref.docx $B/reference.docx > /dev/null
 python3 $T/prep.py $B $STEM $B/${STEM}_pandoc.tex $B/${STEM}_eqnums.json $4  # $4: optional EndNote cites JSON
 pandoc -f latex -t docx $B/${STEM}_pandoc.tex --resource-path=$B --reference-doc=$B/reference.docx \
   --lua-filter=$T/elsarticle.lua -o $B/${STEM}_raw.docx
 python3 $T/post.py $B/${STEM}_raw.docx $B/${STEM}_eqnums.json $OUT
-# SVG figures (vector in Word 2016+, PNG kept as fallback); needs PyMuPDF, e.g.
-# PYMUPDF_PYTHON=.venv/bin/python after: python3 -m venv .venv && .venv/bin/pip install pymupdf
+if [[ -f $B/${STEM}_finish.opts ]]; then   # nomenclature: tabbed list paragraphs
+  python3 $T/tabbed_list.py $OUT $OUT.tab.docx $(<$B/${STEM}_finish.opts) && mv $OUT.tab.docx $OUT
+fi
 if $PY -c 'import pymupdf' 2> /dev/null; then
-  $PY $T/render_svgs.py $B $STEM > /dev/null
   python3 $T/embed_svg.py $OUT $OUT.svg.docx $B/svg $(grep -o 'png/[^}]*\.png' $B/${STEM}_pandoc.tex | sed 's#png/##; s#\.png##')
   mv $OUT.svg.docx $OUT
 else

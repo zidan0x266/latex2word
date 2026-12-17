@@ -3,7 +3,9 @@
 Run both checks on a *copy* of the .docx if Word has the original open.
 
 ## `scripts/compare_docx_pdf.py main.docx main.pdf`
-It reads both documents independently:
+It reads both documents independently. With `\linenumbers`, the PDF's line numbers and equation
+numbers inside wrapped lines show up as stray numbers ("Don2 nan" for "Don-nan"): compare the
+words without the numbers (as a bag of words) before reading the differing spans.
 - **PDF side:** fonts tell body text (12 pt) from captions, affiliations and footnotes (10 pt),
   figure-internal text (Arial, DejaVu, Helvetica) and line numbers. It drops pure-math blocks,
   which are display equations.
@@ -43,6 +45,10 @@ Same arguments and the same idea, adapted to the ACS layout (details in `achemso
   `\citenum` left out on both sides.
 - **The reference list** is compared entry by entry, with "(n)"/"(Sn)" labels.
 - **`[REF: …]`-style placeholders** are listed and compared in order when the paper has them.
+- **Computer Modern text:** a document without T1 fonts sets its text in CMR (body font CMR12).
+  Both checks detect this and then count only the math fonts proper (CMMI, CMSY, CMEX) and
+  digits-or-operators CMR spans as math; citation numbers are text-font digits as before.
+  Exponents in running text (cm³, l³) then show up as extra PDF "citations".
 - `check_scripts_achemso.py` ends with an order-independent count of script characters per kind.
   Everything in the PDF must be in Word. Word may have a few more, where the PDF reader misses
   marks at line starts.
@@ -55,7 +61,8 @@ and the known differences are in `rsc.md`.
 ## `scripts/check_equations.py main.tex main.docx`
 For each `\begin{equation}`: letters, digits and symbols of the LaTeX (Greek commands mapped to
 their glyphs, argument-free user macros expanded) against the Word equation, including the
-∑ and ⟨ ⟩ that OMML stores as attributes. Expect 0 equations with differing symbols.
+∑ and ⟨ ⟩ that OMML stores as attributes; environment names (`split`, `cases`) are not counted.
+Expect 0 equations with differing symbols.
 
 ## `scripts/check_scripts.py main.docx main.pdf`
 - Lists every sub- and superscript: in the PDF from font size and baseline offset, in Word from

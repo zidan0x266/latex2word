@@ -2,6 +2,8 @@
 -- wrapper tables, bibliography numbering, page and section breaks.
 
 local div_styles = {
+  fmtitle = 'Title',             -- title placed after the graphical abstract and highlights pages
+  gagraphic = 'Captioned Figure', -- the graphical abstract picture, centred
   fmauthors = 'Author',
   fmaffils = 'Affiliation',
   fmcorr = 'Correspondence',

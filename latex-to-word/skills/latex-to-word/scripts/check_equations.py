@@ -31,6 +31,7 @@ for _ in range(3):
 
 def latex_chars(e):
     e = re.sub(r"\\label\{[^}]*\}", "", e)
+    e = re.sub(r"\\(begin|end)\{[^}]*\}", " ", e)        # environment names (split, cases) are not symbols
     e = re.sub(r"\\([A-Za-z]+)", lambda m: GREEK.get(m.group(1), " %s " % m.group(1) if m.group(1) in FUNCS else " "), e)
     return collections.Counter(c for c in e if c.isalnum() or c in SYMS)
 
